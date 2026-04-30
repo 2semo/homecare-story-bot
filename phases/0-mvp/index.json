@@ -23,7 +23,8 @@
       "name": "lib-layer",
       "status": "completed",
       "started_at": "2026-04-30T11:00:59+0900",
-      "summary": "src/lib/ 3개 파일 생성 (products, validation, api-clients). 4개 상품 데이터 포함. StoryInput 검증, Claude/Whisper API 래퍼 구현."
+      "summary": "src/lib/ 3개 파일 생성 (products, validation, api-clients). 4개 상품 데이터 포함. StoryInput 검증, Claude/Whisper API 래퍼 구현.",
+      "completed_at": "2026-04-30T11:07:03+0900"
     },
     {
       "step": 3,
