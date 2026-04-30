@@ -7,7 +7,8 @@
       "name": "project-setup",
       "status": "completed",
       "started_at": "2026-04-30T10:57:08+0900",
-      "summary": "Next.js 15 + TypeScript + Tailwind CSS 프로젝트 초기화 완료, npm install 성공"
+      "summary": "Next.js 15 + TypeScript + Tailwind CSS 프로젝트 초기화 완료, npm install 성공",
+      "completed_at": "2026-04-30T10:58:54+0900"
     },
     {
       "step": 1,
