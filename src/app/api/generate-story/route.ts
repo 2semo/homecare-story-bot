@@ -1,62 +1,63 @@
-import Anthropic from '@anthropic-ai/sdk';
-import { NextRequest, NextResponse } from 'next/server';
-import {
-  SYSTEM_PROMPT,
-  buildUserPrompt,
-  detectHumbleInput,
-  type StoryPromptInput,
-} from '@/lib/prompts';
-
-const client = new Anthropic();
+import { NextRequest, NextResponse } from 'next/server'
+import { SYSTEM_PROMPT, buildUserPrompt, detectHumbleInput } from '@/lib/prompts'
+import { validateStoryInput, sanitizeStoryInput } from '@/lib/validation'
+import { callClaudeAPI, StoryBotError } from '@/lib/api-clients'
+import type { ApiResponse } from '@/types/api'
+import type { StoryInput, StoryOutput } from '@/types/story'
 
 export async function POST(req: NextRequest) {
   try {
-    const body: StoryPromptInput = await req.json();
-    const { storeName, sellerName, product, successStory } = body;
+    // 요청 파싱
+    const body: Partial<StoryInput> = await req.json()
 
-    if (!storeName || !sellerName || !product || !successStory) {
-      return NextResponse.json(
-        { success: false, error: '필수 항목을 모두 입력해주세요.' },
-        { status: 400 }
-      );
+    // 서버 사이드 입력 검증 (XSS, SQLi 포함)
+    const validation = validateStoryInput(body)
+    if (!validation.valid) {
+      const firstError = Object.values(validation.errors)[0] ?? '입력값을 확인해주세요.'
+      return NextResponse.json<ApiResponse<StoryOutput>>(
+        { success: false, error: firstError },
+        { status: 400 },
+      )
     }
 
-    if (successStory.trim().length < 10) {
-      return NextResponse.json(
-        { success: false, error: '성공포인트 사례를 조금 더 작성해주세요.' },
-        { status: 400 }
-      );
-    }
+    // 데이터 정제 (유니코드 정규화, 공백 압축 등)
+    const sanitized = sanitizeStoryInput(body as StoryInput)
 
-    const isHumble = detectHumbleInput(successStory);
-    const userPrompt = buildUserPrompt({ storeName, sellerName, product, successStory });
+    // 겸손 입력 감지 (소극적 표현 → 영업 활동 추론 모드)
+    const wasHumbleInput = detectHumbleInput(sanitized.successStory)
 
-    const message = await client.messages.create({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 1500,
-      system: SYSTEM_PROMPT,
-      messages: [{ role: 'user', content: userPrompt }],
-    });
+    // 유저 프롬프트 빌드 및 Claude API 호출
+    const userPrompt = buildUserPrompt(sanitized)
+    const story = await callClaudeAPI(SYSTEM_PROMPT, userPrompt)
 
-    const story = (message.content[0] as { type: string; text: string }).text;
-
-    return NextResponse.json({
+    const response: ApiResponse<StoryOutput> = {
       success: true,
       data: {
+        success: true,
         story,
         metadata: {
-          productInfo: product,
+          productInfo: sanitized.product,
           generatedAt: new Date().toISOString(),
-          // 겸손 입력이 감지된 경우 보완 모드로 생성됐음을 알림
-          wasHumbleInput: isHumble,
+          wasHumbleInput,
         },
       },
-    });
-  } catch (error) {
-    console.error('[generate-story] error:', error);
-    return NextResponse.json(
+    }
+
+    return NextResponse.json(response)
+  } catch (err) {
+    console.error('[generate-story] error:', err)
+
+    if (err instanceof StoryBotError) {
+      const status = err.code === 'TIMEOUT_ERROR' ? 504 : 502
+      return NextResponse.json<ApiResponse<StoryOutput>>(
+        { success: false, error: err.message },
+        { status },
+      )
+    }
+
+    return NextResponse.json<ApiResponse<StoryOutput>>(
       { success: false, error: '스토리 생성 중 오류가 발생했습니다. 다시 시도해주세요.' },
-      { status: 500 }
-    );
+      { status: 500 },
+    )
   }
 }
