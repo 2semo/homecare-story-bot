@@ -7,6 +7,9 @@
  * 보완하여 완성도 높은 스토리를 생성한다.
  */
 
+import { getProductById } from '@/lib/products'
+import type { ProductId } from '@/types/product'
+
 // ─────────────────────────────────────────────
 // 겸손/소극적 표현 패턴 (프롬프트에 직접 포함)
 // ─────────────────────────────────────────────
@@ -108,7 +111,7 @@ const PRODUCT_SALES_CONTEXT: Record<
     ],
   },
 
-  '블랙스텐 방충망': {
+  '블랙스텐 미세촘촘 방충망교체': {
     defaultRecommendationMents: [
       '"초파리 한 마리도 못 들어오는 24메쉬예요. 기존 방충망이랑 비교해보시면 촘촘함 차이가 확 느껴져요."',
       '"블랙 컬러라 바깥이 더 잘 보이고, 인테리어도 고급스러워져요."',
@@ -138,11 +141,17 @@ const PRODUCT_SALES_CONTEXT: Record<
 // ─────────────────────────────────────────────
 
 function resolveProductKey(product: string): string {
-  if (product.includes('안전방충망')) return '안전방충망';
-  if (product.includes('유리난간')) return '아파트 유리난간';
-  if (product.includes('후퍼') || product.includes('열차단')) return '후퍼옵틱 열차단필름';
-  if (product.includes('블랙') || product.includes('스텐')) return '블랙스텐 방충망';
+  if (product === 'safety-screen' || product.includes('안전방충망')) return '안전방충망';
+  if (product === 'glass-railing' || product.includes('유리난간')) return '아파트 유리난간';
+  if (product === 'heat-film' || product.includes('후퍼') || product.includes('열차단')) return '후퍼옵틱 열차단필름';
+  if (product === 'black-sten' || product.includes('블랙') || product.includes('스텐')) return '블랙스텐 미세촘촘 방충망교체';
   return product;
+}
+
+function resolveProductDisplayName(productId: string): string {
+  const product = getProductById(productId as ProductId)
+  if (product) return product.name
+  return resolveProductKey(productId)
 }
 
 // ─────────────────────────────────────────────
@@ -195,7 +204,20 @@ export const SYSTEM_PROMPT = `당신은 롯데하이마트 홈케어 판매사�
 - 모든 멘트는 큰따옴표로 표기
 - 고객 개인정보(실명, 주소) 사용 금지
 - 긍정적이고 따뜻한 톤 유지
-- 마크다운 헤더(#) 사용 금지 — 위 형식만 사용`;
+- 마크다운 헤더(#) 사용 금지 — 위 형식만 사용
+
+## 가전제품 상담 정보 처리
+
+입력에 "가전제품 상담·권유" 항목이 있으면:
+- 고객 상황 또는 상담 진행 부분에 한 줄로 자연스럽게 녹여 쓰세요.
+- 예: "LG 오브제 냉장고 상담 중 방충망 교체 필요성을 발견하여..."
+- 없으면 언급하지 않아도 됩니다.
+
+## 절대 금지: 사실 날조
+- 인터뷰에 없는 고객의 거주 지역(예: "강릉", "서울 강남" 등)을 지어내지 마세요.
+- 인터뷰에 없는 고객의 직업, 나이, 가족 구성을 지어내지 마세요.
+- 인터뷰에 없는 구체적인 숫자(구매 수량, 금액 등)를 임의로 지어내지 마세요.
+- 고객 특성·상황 묘사는 인터뷰에 언급된 내용만 사용하거나, 아예 언급하지 마세요.`;
 
 // ─────────────────────────────────────────────
 // 유저 프롬프트 빌더
@@ -206,9 +228,11 @@ export interface StoryPromptInput {
   sellerName: string;
   product: string;
   successStory: string;
+  applianceInfo?: string;
 }
 
 export function buildUserPrompt(input: StoryPromptInput): string {
+  const productDisplayName = resolveProductDisplayName(input.product);
   const productKey = resolveProductKey(input.product);
   const salesCtx = PRODUCT_SALES_CONTEXT[productKey];
 
@@ -230,12 +254,16 @@ ${salesCtx.defaultConsultationPoints.map((c) => `- ${c}`).join('\n')}
 `
     : '';
 
+  const applianceBlock = input.applianceInfo
+    ? `- 가전제품 상담·권유: ${input.applianceInfo}\n`
+    : '';
+
   return `## 입력된 사례 정보
 
 - 점포명: ${input.storeName}
 - 판매자명: ${input.sellerName}
-- 상품: ${input.product}
-- 성공포인트 사례 (상담원 인터뷰 원문):
+- 상품: ${productDisplayName}
+${applianceBlock}- 성공포인트 사례 (상담원 인터뷰 원문):
 """
 ${input.successStory}
 """

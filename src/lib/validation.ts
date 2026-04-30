@@ -82,6 +82,14 @@ function validateProduct(value: unknown): string | null {
   return null
 }
 
+function validateApplianceInfo(value: unknown): string | null {
+  if (value === undefined || value === null || value === '') return null
+  if (typeof value !== 'string') return '가전제품 상담내용 형식이 올바르지 않습니다'
+  if (value.trim().length > 200) return '가전제품 상담내용은 200자 이하로 입력해주세요'
+  if (HTML_TAG_PATTERN.test(value.trim())) return '가전제품 상담내용에 허용되지 않는 문자가 포함되어 있습니다'
+  return null
+}
+
 function validateSuccessStory(value: unknown): string | null {
   if (typeof value !== 'string' || value.trim().length === 0) {
     return '성공포인트 사례를 입력해주세요'
@@ -128,6 +136,9 @@ export function validateStoryInput(input: Partial<StoryInput>): ValidationResult
   const successStoryError = validateSuccessStory(input.successStory)
   if (successStoryError) errors.successStory = successStoryError
 
+  const applianceInfoError = validateApplianceInfo(input.applianceInfo)
+  if (applianceInfoError) errors.applianceInfo = applianceInfoError
+
   return {
     valid: Object.keys(errors).length === 0,
     errors,
@@ -163,5 +174,6 @@ export function sanitizeStoryInput(input: StoryInput): StoryInput {
     sellerName: sanitizeText(input.sellerName),
     product: input.product.trim(),
     successStory: sanitizeText(input.successStory),
+    applianceInfo: input.applianceInfo ? sanitizeText(input.applianceInfo) : undefined,
   }
 }

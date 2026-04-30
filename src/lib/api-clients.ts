@@ -1,5 +1,5 @@
 /**
- * api-clients.ts — Claude API 및 Whisper API 래퍼
+ * api-clients.ts — OpenAI API 래퍼 (스토리 생성 + Whisper 음성변환)
  *
  * CRITICAL:
  * - 이 파일은 server-side에서만 호출되어야 함 (Next.js API Route 전용)
@@ -7,7 +7,6 @@
  * - 실패 시 한국어 에러 메시지로 AppError 형태의 에러를 throw
  */
 
-import Anthropic from '@anthropic-ai/sdk'
 import OpenAI from 'openai'
 import type { AppError, ErrorCode } from '@/types/error'
 
@@ -15,10 +14,6 @@ import type { AppError, ErrorCode } from '@/types/error'
 // 커스텀 에러 클래스
 // ─────────────────────────────────────────────
 
-/**
- * AppError를 담는 커스텀 Error 클래스
- * throw 가능하면서 AppError 인터페이스를 구현
- */
 export class StoryBotError extends Error implements AppError {
   readonly code: ErrorCode
   readonly detail?: string
@@ -32,27 +27,15 @@ export class StoryBotError extends Error implements AppError {
 }
 
 // ─────────────────────────────────────────────
-// 클라이언트 초기화 (지연 초기화로 환경 변수 누락 조기 감지)
+// 클라이언트 초기화
 // ─────────────────────────────────────────────
-
-function getAnthropicClient(): Anthropic {
-  const apiKey = process.env.ANTHROPIC_API_KEY
-  if (!apiKey) {
-    throw new StoryBotError(
-      'API_ERROR',
-      'Claude API 설정이 올바르지 않습니다. 관리자에게 문의해주세요.',
-      'ANTHROPIC_API_KEY environment variable is not set',
-    )
-  }
-  return new Anthropic({ apiKey })
-}
 
 function getOpenAIClient(): OpenAI {
   const apiKey = process.env.OPENAI_API_KEY
   if (!apiKey) {
     throw new StoryBotError(
-      'TRANSCRIPTION_ERROR',
-      '음성 변환 서비스 설정이 올바르지 않습니다. 관리자에게 문의해주세요.',
+      'API_ERROR',
+      'AI API 설정이 올바르지 않습니다. 관리자에게 문의해주세요.',
       'OPENAI_API_KEY environment variable is not set',
     )
   }
@@ -60,79 +43,84 @@ function getOpenAIClient(): OpenAI {
 }
 
 // ─────────────────────────────────────────────
-// Claude API 래퍼
+// OpenAI GPT API 래퍼 (스토리 생성)
 // ─────────────────────────────────────────────
 
-/**
- * Claude API 호출 — 스토리 생성용
- *
- * @param systemPrompt 시스템 프롬프트 (판매 컨설턴트 페르소나)
- * @param userPrompt 유저 프롬프트 (입력 데이터 + 상품 정보)
- * @returns 생성된 스토리 텍스트
- * @throws StoryBotError — 실패 시 한국어 에러 메시지
- */
 export async function callClaudeAPI(
   systemPrompt: string,
   userPrompt: string,
 ): Promise<string> {
-  const anthropic = getAnthropicClient()
+  const openai = getOpenAIClient()
 
   try {
-    const response = await anthropic.messages.create({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 1500,
-      system: systemPrompt,
+    const response = await openai.chat.completions.create({
+      model: 'gpt-4o-mini',
       messages: [
-        {
-          role: 'user',
-          content: userPrompt,
-        },
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
       ],
+      max_tokens: 1500,
     })
 
-    const content = response.content[0]
-    if (!content || content.type !== 'text') {
+    const text = response.choices[0]?.message?.content
+
+    if (!text || text.trim().length === 0) {
       throw new StoryBotError(
         'API_ERROR',
         '스토리 생성 중 오류가 발생했습니다. 다시 시도해주세요.',
-        'Claude API returned non-text response',
+        'OpenAI returned empty response',
       )
     }
 
-    return content.text
+    return text
   } catch (err) {
-    // 이미 StoryBotError인 경우 그대로 re-throw
-    if (err instanceof StoryBotError) {
-      throw err
-    }
+    if (err instanceof StoryBotError) throw err
 
-    // Anthropic SDK 에러 처리
-    if (err instanceof Anthropic.APIError) {
+    const rawMsg = err instanceof Error ? err.message : String(err)
+    const msg = rawMsg.toLowerCase()
+    console.error('[OpenAI 원본 에러]', rawMsg)
+
+    if (err instanceof OpenAI.APIError) {
       if (err.status === 429) {
         throw new StoryBotError(
           'API_ERROR',
-          '요청이 너무 많습니다. 잠시 후 다시 시도해주세요.',
-          `Anthropic rate limit: ${err.message}`,
+          'AI 요청이 잠시 몰렸습니다. 10~20초 후 다시 시도해주세요.',
+          rawMsg,
         )
       }
       if (err.status === 408 || err.status === 504) {
         throw new StoryBotError(
           'TIMEOUT_ERROR',
           '스토리 생성 요청이 너무 오래 걸렸습니다. 다시 시도해주세요.',
-          `Anthropic timeout: ${err.message}`,
+          rawMsg,
+        )
+      }
+      if (err.status === 401) {
+        throw new StoryBotError(
+          'API_ERROR',
+          'API 키가 올바르지 않습니다. .env.local의 OPENAI_API_KEY를 확인해주세요.',
+          rawMsg,
         )
       }
       throw new StoryBotError(
         'API_ERROR',
-        '스토리 생성 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.',
-        `Anthropic API error ${err.status}: ${err.message}`,
+        '스토리 생성 중 오류가 발생했습니다. 다시 시도해주세요.',
+        rawMsg,
+      )
+    }
+
+    if (msg.includes('timeout') || msg.includes('deadline')) {
+      throw new StoryBotError(
+        'TIMEOUT_ERROR',
+        '스토리 생성 요청이 너무 오래 걸렸습니다. 다시 시도해주세요.',
+        rawMsg,
       )
     }
 
     throw new StoryBotError(
       'API_ERROR',
-      '스토리 생성 중 알 수 없는 오류가 발생했습니다. 다시 시도해주세요.',
-      err instanceof Error ? err.message : String(err),
+      err instanceof Error ? err.message : '알 수 없는 오류가 발생했습니다.',
+      rawMsg,
     )
   }
 }

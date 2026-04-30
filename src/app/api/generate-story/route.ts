@@ -55,8 +55,10 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    const detail = err instanceof Error ? err.message : String(err)
+    console.error('[generate-story] 상세 에러:', detail)
     return NextResponse.json<ApiResponse<StoryOutput>>(
-      { success: false, error: '스토리 생성 중 오류가 발생했습니다. 다시 시도해주세요.' },
+      { success: false, error: `오류: ${detail}` },
       { status: 500 },
     )
   }

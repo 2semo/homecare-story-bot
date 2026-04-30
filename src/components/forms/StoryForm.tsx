@@ -17,6 +17,7 @@ interface FormData {
   sellerName: string
   product: string
   successStory: string
+  applianceInfo: string
 }
 
 interface FormErrors {
@@ -38,6 +39,7 @@ const INITIAL_FORM: FormData = {
   sellerName: '',
   product: '',
   successStory: '',
+  applianceInfo: '',
 }
 
 export default function StoryForm({ onStoryGenerated }: StoryFormProps) {
@@ -90,12 +92,15 @@ export default function StoryForm({ onStoryGenerated }: StoryFormProps) {
       const json = await res.json()
 
       if (!res.ok || !json.success) {
-        const message = json.error ?? '스토리 생성 중 오류가 발생했습니다. 다시 시도해주세요.'
+        const raw = json.error ?? '스토리 생성 중 오류가 발생했습니다. 다시 시도해주세요.'
+        const message = raw.includes('요청이 너무 많습니다')
+          ? 'AI 요청이 잠시 몰렸습니다. 10~20초 후 다시 시도해주세요.'
+          : raw
         setToast({ message, type: 'error' })
         return
       }
 
-      onStoryGenerated(json.story as string)
+      onStoryGenerated(json.data?.story as string)
       setFormData(INITIAL_FORM)
     } catch {
       setToast({ message: '네트워크 오류가 발생했습니다. 연결을 확인해주세요.', type: 'error' })
@@ -177,6 +182,15 @@ export default function StoryForm({ onStoryGenerated }: StoryFormProps) {
           </p>
         )}
       </div>
+
+      <InputField
+        label="가전제품 상담내용 (선택)"
+        id="applianceInfo"
+        value={formData.applianceInfo}
+        onChange={(e) => handleChange(e as ChangeEvent<HTMLInputElement>)}
+        placeholder="예: LG 오브제 냉장고 상담 후 방충망 권유"
+        maxLength={200}
+      />
 
       <div className="flex flex-col gap-2">
         <InputField

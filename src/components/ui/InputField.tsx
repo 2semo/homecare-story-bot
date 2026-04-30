@@ -36,6 +36,7 @@ export default function InputField({
 
   const sharedProps = {
     id: inputId,
+    name: inputId,
     value,
     onChange,
     placeholder,
