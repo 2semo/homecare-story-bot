@@ -1,0 +1,12 @@
+{
+  "project": "롯데하이마트 홈케어상품 판매사례 공유 봇",
+  "phase": "0-mvp",
+  "steps": [
+    { "step": 0, "name": "project-setup",  "status": "pending" },
+    { "step": 1, "name": "core-types",     "status": "pending" },
+    { "step": 2, "name": "lib-layer",      "status": "pending" },
+    { "step": 3, "name": "api-routes",     "status": "pending" },
+    { "step": 4, "name": "ui-components",  "status": "pending" },
+    { "step": 5, "name": "pages",          "status": "pending" }
+  ]
+}
